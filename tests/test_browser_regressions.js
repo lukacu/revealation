@@ -457,6 +457,25 @@ async function main() {
     assert(intentionalSpanNormalization.math.includes('data-tex="x"') && /font-size/i.test(intentionalSpanNormalization.math), 'math span was incorrectly normalized');
     assert(/font-size/i.test(intentionalSpanNormalization.raw), 'explicit raw HTML span was incorrectly normalized');
 
+    const styledEmProbe = await evaluate(`(() => {
+      const slides = [{ id:'styled-em-slide', content:'<p>A paragraph with <em>editable emphasis</em> and enough text.</p>', notes:'', transition:'', background:{id:''}, vertical:false, layout:'single', blocks:null }];
+      const project = { id:'styled-em-probe', title:'Probe', name:'Probe', theme:'clean', slides, currentId:slides[0].id, config:{} };
+      __revealationRegression.setTestState(project);
+      __revealationRegression.renderEditor();
+      const host = document.querySelector('#slide-editor');
+      const em = host.querySelector('em');
+      const text = em.firstChild;
+      const range = document.createRange(); range.setStart(text, 8); range.collapse(true);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); host.focus();
+      document.execCommand('insertParagraph', false, null);
+      document.execCommand('delete', false, null);
+      __revealationRegression.onEditorInput({ target: host });
+      let error = '';
+      try { __revealationRegression.projectToMarkdown(project); } catch (e) { error = e.message || String(e); }
+      return { html:host.innerHTML, stored:slides[0].content, error };
+    })()`);
+    assert(!styledEmProbe.error, `em paragraph edit failed to serialize: ${styledEmProbe.error} HTML=${styledEmProbe.html} STORED=${styledEmProbe.stored}`);
+
     // RV-COMPAT(theme-reveal-aliases), RV-COMPAT(theme-custom): compatibility migration coverage.
     // Manifest-backed themes are presentation-level metadata. Legacy reveal
     // theme names migrate deterministically and unknown ids fall back safely.
