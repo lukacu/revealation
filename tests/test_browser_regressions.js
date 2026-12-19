@@ -1565,9 +1565,10 @@ async function main() {
       const scale=Number(getComputedStyle(frame).getPropertyValue('--stage-scale'));
       const cs=getComputedStyle(editor);
       const fontSize=parseFloat(cs.fontSize);
+      const padTop=parseFloat(cs.paddingTop), padBottom=parseFloat(cs.paddingBottom);
       document.documentElement.style.removeProperty('--rv-slide-padding');
       stage.style.width=''; stage.style.height=''; stage.style.flex='';
-      return {scale,padTop:parseFloat(cs.paddingTop),padBottom:parseFloat(cs.paddingBottom),fontSize};
+      return {scale,padTop,padBottom,fontSize};
     })()`);
     assert(Math.abs(editorThemePadding.padTop - 64) < 1 && Math.abs(editorThemePadding.padBottom - 64) < 1,
       `editor theme padding changed with zoom: ${JSON.stringify(editorThemePadding)}`);
