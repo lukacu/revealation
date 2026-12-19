@@ -48,7 +48,7 @@
   opacity: .78;
 }
 .slide-editor .sr-layout-content {
-  min-height: 1.2em;
+  min-height: 0;
   outline: 1px dashed color-mix(in srgb, currentColor 30%, transparent);
   outline-offset: -1px;
   border-radius: 4px;

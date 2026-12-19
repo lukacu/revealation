@@ -27,6 +27,7 @@
 <link rel="stylesheet" href="./__app__/vendor/bootstrap-icons/bootstrap-icons.min.css">
 <link rel="stylesheet" href="./__app__/vendor/katex/dist/katex.min.css">
 <link rel="stylesheet" href="./__app__/vendor/highlight/monokai.min.css">
+<style id="deck-content-css"></style>
 <link rel="stylesheet" href="./__app__/styles/app.css">
 <link rel="stylesheet" href="./__app__/styles/sidebar.css">
   <link rel="stylesheet" href="./__app__/styles/layouts.css">
@@ -171,20 +172,22 @@
     </div>
 
     <div class="stage">
-      <div class="slide-frame reveal" id="slide-frame">
-        <div id="slide-bg-layer" class="slide-bg-layer" aria-hidden="true"></div>
-        <div id="slide-editor" class="slide-editor" contenteditable="true" spellcheck="true"></div>
-        <div id="slide-bg-badge" class="slide-bg-badge" hidden></div>
-        <div id="drop-overlay" class="drop-overlay" hidden>Drop image or video to embed</div>
-        <div id="media-selection" class="media-selection" hidden aria-hidden="true">
-          <span class="media-resize-handle media-resize-nw" data-media-resize="nw" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-n" data-media-resize="n" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-ne" data-media-resize="ne" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-e" data-media-resize="e" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-se" data-media-resize="se" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-s" data-media-resize="s" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-sw" data-media-resize="sw" title="Drag to resize"></span>
-          <span class="media-resize-handle media-resize-w" data-media-resize="w" title="Drag to resize"></span>
+      <div class="slide-viewport" id="slide-viewport">
+        <div class="slide-frame reveal" id="slide-frame">
+          <div id="slide-bg-layer" class="slide-bg-layer" aria-hidden="true"></div>
+          <div id="slide-editor" class="slide-editor" contenteditable="true" spellcheck="true"></div>
+          <div id="slide-bg-badge" class="slide-bg-badge" hidden></div>
+          <div id="drop-overlay" class="drop-overlay" hidden>Drop image or video to embed</div>
+          <div id="media-selection" class="media-selection" hidden aria-hidden="true">
+            <span class="media-resize-handle media-resize-nw" data-media-resize="nw" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-n" data-media-resize="n" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-ne" data-media-resize="ne" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-e" data-media-resize="e" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-se" data-media-resize="se" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-s" data-media-resize="s" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-sw" data-media-resize="sw" title="Drag to resize"></span>
+            <span class="media-resize-handle media-resize-w" data-media-resize="w" title="Drag to resize"></span>
+          </div>
         </div>
       </div>
     </div>
@@ -259,10 +262,17 @@
       <span id="deck-total-slide-count" class="deck-total-slide-count" hidden>(<span id="deck-slide-count">0</span> total)</span>
     </span>
   </div>
-  <div id="deck-completion" class="deck-completion" aria-label="Presentation completeness" hidden>
-    <span class="deck-completion-title">Completeness</span>
+  <div id="deck-completion" class="deck-completion" aria-label="Presentation completeness" title="Presentation completeness" hidden>
     <progress id="deck-completion-progress" class="deck-completion-progress" max="100" value="0" aria-label="Presentation completeness">0%</progress>
-    <span id="deck-completion-value" class="deck-completion-value">0%</span>
+    <span id="deck-completion-value" class="deck-completion-value" aria-hidden="true">0%</span>
+  </div>
+  <div class="footer-zoom-controls" role="group" aria-label="Slide zoom">
+    <button type="button" id="slide-zoom-out" title="Zoom out" aria-label="Zoom out"><i class="bi bi-dash-lg" aria-hidden="true"></i></button>
+    <label for="slide-zoom" class="visually-hidden">Slide zoom</label>
+    <input id="slide-zoom" type="range" min="50" max="200" step="5" value="100" aria-describedby="slide-zoom-value">
+    <output id="slide-zoom-value" for="slide-zoom">100%</output>
+    <button type="button" id="slide-zoom-in" title="Zoom in" aria-label="Zoom in"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
+    <button type="button" id="slide-zoom-reset" title="Reset zoom to fit" aria-label="Reset zoom to fit">Fit</button>
   </div>
 </footer>
 

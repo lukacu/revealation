@@ -14,7 +14,6 @@
   position: relative;
   display: block;
   max-width: 100%;
-  min-height: 120px;
   margin: .35em auto .7em;
   box-sizing: border-box;
   background: color-mix(in srgb, var(--panel) 75%, transparent);
@@ -53,8 +52,8 @@
   max-width: 100%;
 }
 .sr-media-caption figcaption {
-  color: var(--muted);
-  font-size: .72em;
+  color: var(--rv-muted, var(--r-muted-color, inherit));
+  font-size: var(--rv-size-caption, .72em);
   line-height: 1.25;
   text-align: center;
 }

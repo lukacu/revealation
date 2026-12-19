@@ -1499,9 +1499,8 @@ async function main() {
     assert(delayedMediaCentering.before > delayedMediaCentering.after + 40,
       `delayed media load did not recenter the editor: ${JSON.stringify(delayedMediaCentering)}`);
 
-    // Interactive iframe heights are authored in logical Reveal pixels. The
-    // editor uses a physically scaled canvas, so the live iframe wrapper must
-    // use the same stage scale without persisting that editor-only height.
+    // Interactive iframe heights and their canvas remain in logical Reveal
+    // pixels at every editor zoom level; only the full slide is transformed.
     const interactiveStageScale = await evaluate(`(() => {
       const stage=document.querySelector('.stage');
       stage.style.width='500px'; stage.style.height='400px'; stage.style.flex='none';
@@ -1515,19 +1514,20 @@ async function main() {
       const el=document.querySelector('#slide-editor .sr-interactive');
       const scale=Number(getComputedStyle(frame).getPropertyValue('--stage-scale'));
       const liveHeight=parseFloat(el.style.height);
+      const logicalFrameWidth=parseFloat(frame.style.width);
       const logicalHeight=Number(el.dataset.height);
       __revealationRegression.captureCurrentContent();
-      return {scale,liveHeight,logicalHeight,stored:project.slides[0].content};
+      return {scale,liveHeight,logicalFrameWidth,logicalHeight,stored:project.slides[0].content};
     })()`);
     assert(interactiveStageScale.scale > 0 && interactiveStageScale.scale < 1,
       `interactive scale regression did not exercise a scaled editor: ${JSON.stringify(interactiveStageScale)}`);
-    assert(Math.abs(interactiveStageScale.liveHeight - 480 * interactiveStageScale.scale) < 1,
-      `interactive iframe did not follow editor stage scale: ${JSON.stringify(interactiveStageScale)}`);
+    assert(interactiveStageScale.liveHeight === 480 && interactiveStageScale.logicalFrameWidth === 960,
+      `interactive content layout changed with editor zoom: ${JSON.stringify(interactiveStageScale)}`);
     assert(interactiveStageScale.logicalHeight === 480 && /height:\s*480px/.test(interactiveStageScale.stored),
-      `editor-scaled interactive height leaked into persisted content: ${JSON.stringify(interactiveStageScale)}`);
+      `interactive logical height changed in persisted content: ${JSON.stringify(interactiveStageScale)}`);
 
     // Regression: the selected-media height input must update the canonical
-    // logical data-height, not only the editor's scaled inline projection.
+    // logical data-height and matching inline style.
     const interactiveHeightEdit = await evaluate(`(() => {
       const stage=document.querySelector('.stage');
       stage.style.width='500px'; stage.style.height='400px'; stage.style.flex='none';
@@ -1546,8 +1546,8 @@ async function main() {
     })()`);
     assert(interactiveHeightEdit.dataHeight === 640,
       `interactive height inspector did not update canonical data-height: ${JSON.stringify(interactiveHeightEdit)}`);
-    assert(Math.abs(interactiveHeightEdit.liveHeight - 640 * interactiveHeightEdit.scale) < 1,
-      `interactive height inspector did not update scaled editor height: ${JSON.stringify(interactiveHeightEdit)}`);
+    assert(interactiveHeightEdit.liveHeight === 640,
+      `interactive height inspector did not update logical editor height: ${JSON.stringify(interactiveHeightEdit)}`);
     assert(/data-height="640"/.test(interactiveHeightEdit.stored) && /height:\s*640px/.test(interactiveHeightEdit.stored),
       `interactive height inspector did not persist its value: ${JSON.stringify(interactiveHeightEdit)}`);
 
@@ -1560,6 +1560,7 @@ async function main() {
       const slide={id:'padding-slide',content:'<h1>Top aligned</h1><p>Body</p>',notes:'',transition:'',background:{id:''},vertical:false,layout:'single',blocks:null,autoAnimate:{}};
       const project={id:'padding-project',title:'Padding',name:'Padding',author:'',theme:'clean',slides:[slide],currentId:slide.id,config:{center:false,width:960,height:700,margin:0.04}};
       __revealationRegression.setTestState(project); __revealationRegression.renderEditor(); __revealationRegression.applySlideEffects();
+      const zoom=document.getElementById('slide-zoom'); zoom.value='150'; zoom.dispatchEvent(new Event('input',{bubbles:true}));
       const editor=document.getElementById('slide-editor'); const frame=document.getElementById('slide-frame');
       const scale=Number(getComputedStyle(frame).getPropertyValue('--stage-scale'));
       const cs=getComputedStyle(editor);
@@ -1568,10 +1569,10 @@ async function main() {
       stage.style.width=''; stage.style.height=''; stage.style.flex='';
       return {scale,padTop:parseFloat(cs.paddingTop),padBottom:parseFloat(cs.paddingBottom),fontSize};
     })()`);
-    assert(Math.abs(editorThemePadding.padTop - 64 * editorThemePadding.scale) < 1 && Math.abs(editorThemePadding.padBottom - 64 * editorThemePadding.scale) < 1,
-      `editor discarded theme vertical padding: ${JSON.stringify(editorThemePadding)}`);
-    assert(Math.abs(editorThemePadding.fontSize - 22 * editorThemePadding.scale) < 1,
-      `editor body font does not use the same logical size/scale as Reveal: ${JSON.stringify(editorThemePadding)}`);
+    assert(Math.abs(editorThemePadding.padTop - 64) < 1 && Math.abs(editorThemePadding.padBottom - 64) < 1,
+      `editor theme padding changed with zoom: ${JSON.stringify(editorThemePadding)}`);
+    assert(Math.abs(editorThemePadding.fontSize - 22) < 1,
+      `editor body font changed with zoom: ${JSON.stringify(editorThemePadding)}`);
 
     // Main toolbar exposes only the deliberate deck/application command set.
     // Curated visual controls live in Deck settings; App settings remains

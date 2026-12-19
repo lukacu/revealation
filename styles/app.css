@@ -446,31 +446,36 @@ body.notes-open .layout {
   font-variant-numeric: tabular-nums;
 }
 .deck-completion {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: min(250px, 30vw);
-  margin-left: auto;
-  white-space: nowrap;
+  position: relative;
+  display: block;
+  flex: 0 0 112px;
+  width: 112px;
+  margin-left: 0;
 }
-.deck-completion-title { color: var(--muted); }
 .deck-completion-progress {
-  width: min(220px, 22vw);
-  height: 5px;
+  display: block;
+  width: 100%;
+  height: 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 4px;
   overflow: hidden;
   background: var(--panel-2);
   accent-color: #f59e0b;
 }
-.deck-completion-progress::-webkit-progress-bar { background: var(--panel-2); border-radius: 999px; }
-.deck-completion-progress::-webkit-progress-value { background: #f59e0b; border-radius: 999px; }
-.deck-completion-progress::-moz-progress-bar { background: #f59e0b; border-radius: 999px; }
+.deck-completion-progress::-webkit-progress-bar { background: var(--panel-2); border-radius: 4px; }
+.deck-completion-progress::-webkit-progress-value { background: #f59e0b; border-radius: 4px; }
+.deck-completion-progress::-moz-progress-bar { background: #f59e0b; border-radius: 4px; }
 .deck-completion-value {
-  min-width: 30px;
-  color: var(--text);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  text-align: right;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .9);
+  pointer-events: none;
 }
 .add-slide {
   width: 26px;
@@ -768,15 +773,56 @@ body.light .context-menu button.danger { color: #b91c1c; }
 
 .stage {
   flex: 1;
-  overflow: hidden;
+  overflow: auto;
   padding: 20px;
   display: flex;
-  justify-content: center;
-  align-items: center;
+  justify-content: safe center;
+  align-items: safe center;
   background: var(--stage-bg);
   min-height: 0;
+  position: relative;
+}
+.footer-zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--text);
+}
+.footer-zoom-controls button {
+  min-width: 24px;
+  height: 26px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.footer-zoom-controls button:hover { background: var(--panel-2); color: var(--text); }
+.footer-zoom-controls input[type="range"] {
+  width: 84px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.footer-zoom-controls output {
+  min-width: 38px;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
+.slide-viewport {
+  position: relative;
+  flex: 0 0 auto;
+  width: 960px;
+  height: 700px;
+  min-width: 0;
+  min-height: 0;
+}
 .slide-frame.reveal {
   width: 960px;
   height: 700px;
@@ -787,8 +833,10 @@ body.light .context-menu button.danger { color: #b91c1c; }
   font-family: var(--rv-font-body, var(--r-main-font, system-ui, sans-serif));
   border-radius: 8px;
   box-shadow: 0 6px 24px rgba(0,0,0,.4);
-  position: relative;
   overflow: hidden;
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: top left;
 }
 .slide-editor {
   position: relative;
@@ -799,15 +847,11 @@ body.light .context-menu button.danger { color: #b91c1c; }
   outline: none;
   overflow: hidden;
 }
-/* WYSIWYG geometry: reveal.js always lays a slide out at its configured
-   logical width/height and then scales the whole slide uniformly to fit the
-   viewport. We do the same here. --stage-scale is the rendered/editor width
-   divided by the logical reveal.js slide width. */
+/* The editor lays content out at the same logical dimensions as Reveal. The
+   outer viewport scales the complete frame without changing its layout. */
 .slide-editor {
-  /* CSS calc() cannot portably multiply a length by a number. updateStageScale()
-     resolves the logical theme tokens to concrete scaled px values instead. */
-  padding: var(--stage-slide-padding, var(--rv-slide-padding, 0px));
-  font-size: var(--stage-body-size, var(--rv-size-body, var(--r-main-font-size, 22px)));
+  padding: var(--rv-slide-padding, 0px);
+  font-size: var(--rv-size-body, var(--r-main-font-size, 22px));
   line-height: var(--r-main-line-height, 1.3);
   text-align: left;
   overflow-wrap: break-word;
@@ -931,7 +975,7 @@ body.light .context-menu button.danger { color: #b91c1c; }
   tab-size: 2;
 }
 .slide-editor img,
-.slide-editor video { max-width: 100%; max-height: 70vh; height: auto; }
+.slide-editor video { max-width: 100%; max-height: 62vh; height: auto; }
 
 /* Selected-media controls. The selection box lives outside contenteditable so
    it never leaks into deck HTML. Width is stored on the media itself as a
@@ -1019,7 +1063,7 @@ body.light .context-menu button.danger { color: #b91c1c; }
 /* RV-COMPAT(columns-directive): REMOVE old columns selectors BEFORE PUBLIC RELEASE. */
 .slide-editor .sr-columns {
   display: grid;
-  gap: 1.25em;
+  gap: var(--rv-block-spacing, 1.25em);
   align-items: start;
   width: 100%;
   margin: .35em 0 .7em;
@@ -1029,7 +1073,7 @@ body.light .context-menu button.danger { color: #b91c1c; }
 .slide-editor .sr-cols-40-60 { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .slide-editor .sr-col {
   min-width: 0;
-  min-height: 3em;
+  min-height: 0;
   /* Editor affordance only. Outline does not consume layout space, so the
      column width matches the exported reveal.js slide exactly. */
   outline: 1px dashed color-mix(in srgb, currentColor 25%, transparent);
@@ -2193,9 +2237,8 @@ kbd {
     overflow-x: auto;
   }
   .app-footer-stats { gap: 10px; }
-  .deck-completion { min-width: 190px; }
-  .deck-completion-title { display: none; }
-  .deck-completion-progress { width: 130px; }
+  .deck-completion { flex-basis: 100px; width: 100px; }
+  .footer-zoom-controls input[type="range"] { width: 72px; }
 
   .mobile-scrim {
     display: block;
@@ -2239,26 +2282,19 @@ kbd {
   .tb-group[aria-label="Reveal.js sizing"],
   /* ---- Stage: the slide, as large as the width allows ---- */
   .stage { padding: 10px; }
-  .slide-frame {
+  .slide-viewport {
     /* Auto margins rather than align-items: center. Both centre the frame in
        the spare height, but a centred flex item in a scroll container has its
        overflowing top cut off and unreachable — which is what happens the
        moment the keyboard shortens the stage. */
     margin-block: auto;
-    border-radius: 6px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, .4);
   }
-  /* Same reveal.js geometry on small screens: the whole logical slide is
-     uniformly scaled, so line breaks do not change just because the editor is
-     narrower. */
+  /* Same Reveal geometry on small screens: the logical slide is uniformly
+     scaled into the stage, preserving its line breaks. */
   .slide-editor {
-    padding: var(--stage-slide-padding, var(--rv-slide-padding, 0px));
-    font-size: var(--stage-body-size, var(--rv-size-body, var(--r-main-font-size, 22px)));
+    padding: var(--rv-slide-padding, 0px);
+    font-size: var(--rv-size-body, var(--r-main-font-size, 22px));
   }
-  /* 70vh is taller than the whole frame here. */
-  .slide-editor img,
-  .slide-editor video { max-height: 100%; }
-
   /* ---- Slide navigation strip ---- */
   .mobile-slidebar {
     display: flex;

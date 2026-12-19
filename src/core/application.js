@@ -165,8 +165,15 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     deckCompletion: $('#deck-completion'),
     deckCompletionProgress: $('#deck-completion-progress'),
     deckCompletionValue: $('#deck-completion-value'),
+    deckContentCss: $('#deck-content-css'),
     addSlide: $('#btn-add-slide'),
     editor: $('#slide-editor'),
+    slideViewport: $('#slide-viewport'),
+    slideZoom: $('#slide-zoom'),
+    slideZoomValue: $('#slide-zoom-value'),
+    slideZoomOut: $('#slide-zoom-out'),
+    slideZoomIn: $('#slide-zoom-in'),
+    slideZoomReset: $('#slide-zoom-reset'),
     toolbar: $('#toolbar'),
     undoBtn: $('#btn-undo'),
     redoBtn: $('#btn-redo'),
@@ -685,9 +692,8 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       el.style.height = '';
       if (!el.getAttribute('style')) el.removeAttribute('style');
     });
-    // Interactive blocks store height in logical Reveal slide pixels. The
-    // WYSIWYG editor physically scales that height to match the stage, but the
-    // editor-only number must never leak into persisted HTML or export.
+    // Interactive blocks store height in logical Reveal slide pixels. Restore
+    // that authored value before content is persisted or exported.
     root.querySelectorAll('.sr-interactive[data-height], .sr-demo[data-height]').forEach(el => {
       const logicalHeight = Number(el.dataset.height);
       if (Number.isFinite(logicalHeight) && logicalHeight > 0) {
@@ -1352,6 +1358,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
   let library = null;          // { version, currentProjectId, projects: [...] }
   let state = null;            // current project entry (reference into library.projects)
   let selectedSlideIds = [];
+  let slideZoom = 100;
   let saveTimer = null;
   let statusTimer = null;
   let suppressContentCapture = 0;
@@ -1755,6 +1762,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       const completePercent = total > 0 ? Math.round(((total - wip) / total) * 100) : 0;
       els.deckCompletion.hidden = !hasWip;
       if (hasWip) {
+        els.deckCompletion.title = `Presentation completeness: ${completePercent}%`;
         els.deckCompletionProgress.value = completePercent;
         els.deckCompletionProgress.textContent = `${completePercent}%`;
         els.deckCompletionProgress.setAttribute('aria-valuenow', String(completePercent));
@@ -2351,6 +2359,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
   // -------- Live theme + sizing in the editor preview --------
 
   function applyDeckTheme(theme) {
+    if (els.deckContentCss) els.deckContentCss.textContent = deckContentCss();
     let link = document.getElementById('deck-theme-css');
     if (!link) {
       link = document.createElement('link');
@@ -2409,55 +2418,43 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     return { width, height };
   }
 
+  function setSlideZoom(value) {
+    slideZoom = Math.max(50, Math.min(200, Math.round(Number(value) / 5) * 5));
+    if (els.slideZoom && Number(els.slideZoom.value) !== slideZoom) {
+      els.slideZoom.value = String(slideZoom);
+    }
+    if (els.slideZoomValue) els.slideZoomValue.value = `${slideZoom}%`;
+    updateStageScale();
+    positionMediaSelection();
+  }
+
   function updateStageScale() {
-    const stage = els.frame && els.frame.parentElement;
-    if (!els.frame || !stage) return;
+    const stage = els.slideViewport && els.slideViewport.parentElement;
+    if (!els.frame || !els.slideViewport || !stage) return;
     const { width, height } = logicalSlideSize();
     const cs = getComputedStyle(stage);
     const availW = Math.max(1, stage.clientWidth
       - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
     const availH = Math.max(1, stage.clientHeight
       - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0));
-    const scale = Math.min(1, availW / width, availH / height);
+    const fitScale = Math.min(1, availW / width, availH / height);
+    const scale = fitScale * (slideZoom / 100);
     const cleanScale = Math.max(0.05, Math.round(scale * 10000) / 10000);
-    els.frame.style.width = `${Math.round(width * cleanScale * 100) / 100}px`;
-    els.frame.style.height = `${Math.round(height * cleanScale * 100) / 100}px`;
+    // Keep layout at Reveal's logical slide size. The viewport reserves the
+    // transformed footprint for centering/scrolling; only the full slide is
+    // visually scaled, so every CSS length and embedded surface scales alike.
+    els.slideViewport.style.width = `${Math.round(width * cleanScale * 100) / 100}px`;
+    els.slideViewport.style.height = `${Math.round(height * cleanScale * 100) / 100}px`;
+    els.frame.style.width = `${width}px`;
+    els.frame.style.height = `${height}px`;
+    els.frame.style.transform = `scale(${cleanScale})`;
     els.frame.style.setProperty('--stage-scale', String(cleanScale));
-    els.frame.style.setProperty('--sr-logical-slide-width', String(width));
-    els.frame.style.setProperty('--sr-logical-slide-height', String(height));
-
-    // Resolve length-valued theme tokens in JS. `calc(64px * .7)` and
-    // `calc(22px * .7)` are not portable CSS, so the old editor silently lost
-    // padding/body-size scaling in Chromium and could never match Reveal.
-    const tokenStyle = getComputedStyle(els.editor);
-    const logicalPadding = parseFloat(tokenStyle.getPropertyValue('--rv-slide-padding')) || 0;
-    const logicalBodySize = parseFloat(tokenStyle.getPropertyValue('--rv-size-body'))
-      || parseFloat(tokenStyle.getPropertyValue('--r-main-font-size')) || 22;
-    els.frame.style.setProperty('--stage-slide-padding', `${Math.round(logicalPadding * cleanScale * 100) / 100}px`);
-    els.frame.style.setProperty('--stage-body-size', `${Math.round(logicalBodySize * cleanScale * 100) / 100}px`);
-
-    // Unlike text and slide padding, iframe height is an authored pixel value.
-    // Reveal lays it out in logical slide pixels and then scales the complete
-    // canvas. The editor uses a physically smaller canvas, so mirror that
-    // transform explicitly or the iframe gets a different aspect ratio here.
-    els.editor?.querySelectorAll('.sr-interactive, .sr-demo').forEach(el => {
-      let logicalHeight = Number(el.dataset.height);
-      if (!Number.isFinite(logicalHeight) || logicalHeight <= 0) {
-        logicalHeight = parseFloat(el.style.height);
-        if (Number.isFinite(logicalHeight) && logicalHeight > 0) {
-          el.dataset.height = String(Math.round(logicalHeight * 100) / 100);
-        }
-      }
-      if (Number.isFinite(logicalHeight) && logicalHeight > 0) {
-        el.style.height = `${Math.round(logicalHeight * cleanScale * 100) / 100}px`;
-      }
-    });
   }
 
   function resetEditorVerticalPadding() {
     if (!els.editor) return;
-    // Let the theme-provided scaled padding from `.slide-editor` become the
-    // baseline again. Setting these to 0 used to erase vertical theme padding
+    // Let the theme-provided padding from `.slide-editor` become the baseline
+    // again. Setting these to 0 used to erase vertical theme padding
     // in the editor, which made editor/Present/PDF geometry diverge.
     els.editor.style.removeProperty('padding-top');
     els.editor.style.removeProperty('padding-bottom');
@@ -4562,7 +4559,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
   // first. True for menus whose items act on the selection; false for the
   // small-screen app menu, where refocusing the editor pops the on-screen
   // keyboard over the panel the item just opened.
-  function openToolbarMenu(anchor, items, { restoreFocus = true } = {}) {
+  function openToolbarMenu(anchor, items, { restoreFocus = true, focusFirst = true } = {}) {
     const menu = els.toolbarMenu;
     menu.replaceChildren();
     items.forEach(item => {
@@ -4602,17 +4599,22 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     menu.hidden = false;
     const a = anchor.getBoundingClientRect();
     const m = menu.getBoundingClientRect();
-    let left = a.left;
+    const viewport = window.visualViewport;
+    const viewportLeft = viewport?.offsetLeft || 0;
+    const viewportTop = viewport?.offsetTop || 0;
+    const viewportRight = viewportLeft + (viewport?.width || window.innerWidth);
+    const viewportBottom = viewportTop + (viewport?.height || window.innerHeight);
+    let left = Math.max(viewportLeft + 4, a.left);
     let top = a.bottom + 4;
-    if (left + m.width > window.innerWidth) left = Math.max(4, window.innerWidth - m.width - 4);
-    if (top + m.height > window.innerHeight) top = Math.max(4, a.top - m.height - 4);
+    if (left + m.width > viewportRight) left = Math.max(viewportLeft + 4, viewportRight - m.width - 4);
+    if (top + m.height > viewportBottom) top = Math.max(viewportTop + 4, a.top - m.height - 4);
     menu.style.left = left + 'px';
     menu.style.top = top + 'px';
     toolbarMenuAnchor = anchor;
     anchor.setAttribute('aria-expanded', 'true');
     const first = menu.querySelector('button[aria-checked="true"]:not(:disabled)')
       || menu.querySelector('button:not(:disabled)');
-    if (first) first.focus();
+    if (first && focusFirst) first.focus();
   }
 
   function closeToolbarMenu(returnFocus = true) {
@@ -4995,11 +4997,11 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
 
   function contentBoxWidth(el) {
     if (!el) return 0;
-    const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
     const left = parseFloat(cs.paddingLeft) || 0;
     const right = parseFloat(cs.paddingRight) || 0;
-    return Math.max(1, r.width - left - right);
+    // clientWidth remains in logical CSS pixels through the slide transform.
+    return Math.max(1, el.clientWidth - left - right);
   }
 
   function selectedMediaWidthPercent() {
@@ -5015,7 +5017,8 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     const container = mediaSizingContainer(selectedMediaEl);
     const cw = contentBoxWidth(container);
     const mw = (mediaCropWrapper(selectedMediaEl) || selectedMediaEl).getBoundingClientRect().width;
-    return Math.max(10, Math.min(100, (mw / cw) * 100));
+    const scale = Math.max(0.05, Number.parseFloat(els.frame?.style?.getPropertyValue('--stage-scale')) || 1);
+    return Math.max(10, Math.min(100, (mw / scale / cw) * 100));
   }
 
   function positionMediaSelection() {
@@ -5029,10 +5032,11 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       els.mediaSelection.hidden = true;
       return;
     }
-    els.mediaSelection.style.left = `${mr.left - fr.left}px`;
-    els.mediaSelection.style.top = `${mr.top - fr.top}px`;
-    els.mediaSelection.style.width = `${mr.width}px`;
-    els.mediaSelection.style.height = `${mr.height}px`;
+    const scale = Math.max(0.05, Number.parseFloat(els.frame.style.getPropertyValue('--stage-scale')) || 1);
+    els.mediaSelection.style.left = `${(mr.left - fr.left) / scale}px`;
+    els.mediaSelection.style.top = `${(mr.top - fr.top) / scale}px`;
+    els.mediaSelection.style.width = `${mr.width / scale}px`;
+    els.mediaSelection.style.height = `${mr.height / scale}px`;
     els.mediaSelection.hidden = false;
   }
 
@@ -5251,13 +5255,9 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     if (!d || !isInteractiveElement(d) || !d.isConnected) return;
     recordHistory();
     const logicalHeight = clampInteractiveHeight(value);
-    // data-height is the canonical authored value. The editor renders a
-    // physically scaled projection of it; changing only style.height is lost
-    // on the next updateStageScale(), which is why the inspector used to snap
-    // back to its previous value.
+    // data-height and the editor's logical canvas both use authored pixels.
     d.dataset.height = String(logicalHeight);
-    const scale = Math.max(0.05, Number.parseFloat(els.frame?.style?.getPropertyValue('--stage-scale')) || 1);
-    d.style.height = `${Math.round(logicalHeight * scale * 100) / 100}px`;
+    d.style.height = `${logicalHeight}px`;
     onEditorInput();
     syncMediaToolbar();
   }
@@ -5297,8 +5297,9 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     const startY = e.clientY;
     const selectedBox = mediaCropWrapper(selectedMediaEl) || selectedMediaEl;
     const startRect = selectedBox.getBoundingClientRect();
-    const startWidth = startRect.width;
-    const startHeight = Math.max(1, startRect.height);
+    const scale = Math.max(0.05, Number.parseFloat(els.frame.style.getPropertyValue('--stage-scale')) || 1);
+    const startWidth = startRect.width / scale;
+    const startHeight = Math.max(1, startRect.height / scale);
     const horizontal = direction.includes('e') ? 1 : direction.includes('w') ? -1 : 0;
     const vertical = direction.includes('s') ? 1 : direction.includes('n') ? -1 : 0;
     const cropEditing = selectedMediaEl.tagName === 'IMG' && e.shiftKey;
@@ -5319,8 +5320,8 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
 
     const move = (ev) => {
       if (cropEditing) {
-        const dx = (ev.clientX - startX) / Math.max(1, startWidth) * 100;
-        const dy = (ev.clientY - startY) / Math.max(1, startHeight) * 100;
+        const dx = (ev.clientX - startX) / Math.max(1, startWidth * scale) * 100;
+        const dy = (ev.clientY - startY) / Math.max(1, startHeight * scale) * 100;
         const next = startCrop.slice();
         if (direction.includes('n')) next[0] += dy;
         if (direction.includes('e')) next[1] -= dx;
@@ -5341,8 +5342,8 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
         return;
       }
       let px;
-      const horizontalDelta = horizontal * (ev.clientX - startX);
-      const verticalDelta = vertical * (ev.clientY - startY) * (startWidth / startHeight);
+      const horizontalDelta = horizontal * (ev.clientX - startX) / scale;
+      const verticalDelta = vertical * (ev.clientY - startY) / scale * (startWidth / startHeight);
       const delta = horizontal ? horizontalDelta : verticalDelta;
       px = Math.max(containerWidth * .10, Math.min(containerWidth, startWidth + delta));
       const pct = (px / containerWidth) * 100;
@@ -8660,7 +8661,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       { label: 'Help…', hint: 'F1', checked: false, action: openHelpModal },
       { label: 'About ' + APP_INFO.name, checked: false, action: openAboutModal },
     ];
-    openToolbarMenu(els.mobileMenuBtn, items, { restoreFocus: false });
+    openToolbarMenu(els.mobileMenuBtn, items, { restoreFocus: false, focusFirst: false });
   }
 
 
@@ -9266,6 +9267,17 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     els.editor.addEventListener('keydown', handleEditorKeydown);
     els.editor.addEventListener('beforeinput', (e) => { layoutBlocks?.guardBeforeInput(e, els.editor); });
     els.editor.addEventListener('input', onEditorInput);
+    els.slideZoom?.addEventListener('input', () => setSlideZoom(els.slideZoom.value));
+    els.slideZoomOut?.addEventListener('click', () => setSlideZoom(slideZoom - 10));
+    els.slideZoomIn?.addEventListener('click', () => setSlideZoom(slideZoom + 10));
+    els.slideZoomReset?.addEventListener('click', () => setSlideZoom(100));
+    const stage = els.slideViewport?.parentElement;
+    stage?.addEventListener('wheel', (event) => {
+      const zoomGesture = event.ctrlKey || event.target === els.slideZoom;
+      if (!zoomGesture || event.deltaY === 0) return;
+      event.preventDefault();
+      setSlideZoom(slideZoom * Math.pow(1.05, -event.deltaY / 100));
+    }, { passive: false });
     // Commit once more when WYSIWYG focus leaves the slide. This is a
     // deliberately redundant safety net for browser/IME edit sequences that
     // may coalesce input events immediately before sidebar navigation.
@@ -9405,6 +9417,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       const selectionResizeObserver = new ResizeObserver(scheduleSelectionPosition);
       selectionResizeObserver.observe(els.editor);
       selectionResizeObserver.observe(els.frame);
+      selectionResizeObserver.observe(els.slideViewport);
     }
     if (typeof MutationObserver !== 'undefined') {
       const selectionMutationObserver = new MutationObserver(scheduleSelectionPosition);
