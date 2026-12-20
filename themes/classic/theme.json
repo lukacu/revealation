@@ -4,6 +4,7 @@
   "version": "1.0",
   "description": "A warm editorial theme with serif typography, restrained rules, and book-like rhythm.",
   "css": "theme.css",
+  "palette": {"background":"#f5f0e5","foreground":"#2b2925","accent":"#8c4035","accentSecondary":"#776f63","accentForeground":"#ffffff","muted":"#776f63","surface":"#eee8dc","border":"#d5cbbb","fontFamily":"Georgia, 'Times New Roman', Times, serif","headingFontFamily":"Georgia, Palatino, serif","colorScheme":"light","chartColors":["#8c4035","#2f6f68","#b07a22","#4d5d83","#a34f68","#557a46","#875c9c","#4f778d"]},
   "preview": "preview.svg",
   "backgrounds": {
     "recommended": []

@@ -116,6 +116,7 @@ async function main() {
       'src/core/slide-model.js',
       'src/core/history.js',
       'src/content/interactive.js',
+      'src/content/interactive-theme.js',
       'src/layout/registry.js',
       'src/layout/builtins.js',
       'src/serialization/directives.js',
@@ -153,6 +154,37 @@ async function main() {
         preview:'preview.svg', assets:['dot.svg']
       }, Revealation.urls.app('extensions/backgrounds/motion-test/extension.json'));
     })()`);
+
+    const interactiveThemeProbe = await evaluate(`(async () => {
+      const palette = Revealation.theme.resolvePalette('clean');
+      const frame = document.createElement('iframe');
+      frame.srcdoc = Revealation.content.interactiveTheme.injectHtml('<!doctype html><html><head><style>body{color:var(--rv-foreground);background:transparent}</style></head><body style="--custom-preserved: yes"><button id="counter">0</button><script>window.count=0;document.querySelector("button").onclick=function(){window.count++;this.textContent=window.count};window.changes=0;window.addEventListener("revealation:themechange",function(){window.changes++})</script></body></html>', palette);
+      document.body.appendChild(frame);
+      await new Promise(resolve => frame.addEventListener('load', resolve, {once:true}));
+      frame.contentDocument.querySelector('#counter').click();
+      const before = frame.contentWindow.count;
+      frame.contentWindow.postMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:{...Revealation.theme.resolvePalette('dark'),extra:'nope'}}, '*');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const malformedRejected = frame.contentWindow.Revealation.theme.colorScheme === 'light';
+      frame.contentWindow.postMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:Revealation.theme.resolvePalette('dark')}, '*');
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const result = {
+        lightBefore: frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground') === palette.foreground,
+        malformedRejected,
+        darkAfter: frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground') === Revealation.theme.resolvePalette('dark').foreground,
+        apiMatches: frame.contentWindow.Revealation.theme.foreground === Revealation.theme.resolvePalette('dark').foreground,
+        statePreserved: frame.contentWindow.count === before && before === 1,
+        eventDispatched: frame.contentWindow.changes === 1,
+        customStylePreserved: frame.contentDocument.body.style.getPropertyValue('--custom-preserved') === 'yes',
+        chartCount: frame.contentWindow.Revealation.theme.chartColors.length,
+      };
+      frame.remove();
+      return result;
+    })()`);
+    assert(interactiveThemeProbe.lightBefore && interactiveThemeProbe.darkAfter, 'interactive iframe did not receive light/dark palette CSS values');
+    assert(interactiveThemeProbe.apiMatches && interactiveThemeProbe.chartCount === 8, 'interactive iframe JavaScript palette differs from CSS palette');
+    assert(interactiveThemeProbe.malformedRejected && interactiveThemeProbe.statePreserved && interactiveThemeProbe.eventDispatched, 'interactive theme updates failed validation or discarded runtime state');
+    assert(interactiveThemeProbe.customStylePreserved, 'interactive theme bootstrap removed explicit content styles');
 
     // Dynamic backgrounds are presentation-only. The generic runtime mounts
     // each host once, runs only the active slide, and cleans removed hosts.

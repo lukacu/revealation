@@ -103,7 +103,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
 .reveal .sr-layout img,.reveal .sr-layout video{max-width:100%;max-height:62vh;object-fit:contain}
 .reveal audio{width:min(100%,520px)}
 .reveal .sr-interactive,.reveal .sr-demo{position:relative;display:block;max-width:100%;margin:.35em auto .7em;box-sizing:border-box}
-.reveal .sr-interactive iframe,.reveal .sr-demo iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.reveal .sr-interactive iframe,.reveal .sr-demo iframe{display:block;width:100%;height:100%;border:0;background:transparent}
 .reveal .sr-interactive iframe,.reveal .sr-demo iframe{overflow:hidden}
 .reveal .sr-interactive[data-scrollbars="1"] iframe,.reveal .sr-demo[data-scrollbars="1"] iframe{overflow:auto}
 .reveal .sr-interactive[data-border="1"] iframe,.reveal .sr-demo[data-border="1"] iframe{border:1px solid rgba(127,127,127,.55);border-radius:6px}
@@ -555,6 +555,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       themeName: definition?.name || themeId,
       themeCssHref: definition?.cssUrl || window.Revealation.urls.app(`themes/${encodeURIComponent(themeId)}/theme.css`),
       themePreviewHref: definition?.previewUrl || '',
+      palette: themeRegistry?.resolvePalette?.(themeId) || themeRegistry?.defaultPalette || null,
       fontsHref: legacy ? googleFontsHref(legacy) : '',
       customCss: presentationThemeCss(legacy),
     };
@@ -2118,6 +2119,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     normalizeSlideLayout(slide);
     syncEditorSemanticClasses(slide);
     els.editor.innerHTML = slide.content;
+    window.Revealation?.content?.interactiveTheme?.prepare(els.editor, themeDefinition(state)?.palette);
     refreshWorkspaceAssetUrls(els.editor);
     decorateFragments();
     decorateRichContent();
@@ -2344,6 +2346,9 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     renderThemePicker();
     renderBackgroundChoices();
     applyEditorBackground();
+    const palette = themeDefinition(state)?.palette;
+    window.Revealation?.content?.interactiveTheme?.update(els.editor, palette);
+    try { els.presentFrame?.contentWindow?.postMessage({ type: 'revealation:theme-update', palette }, '*'); } catch (_) {}
     renderSidebar();
     scheduleSave();
   }
@@ -2369,6 +2374,7 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       document.head.appendChild(link);
     }
     const bits = themePayloadBits({ ...state, theme });
+    window.Revealation?.content?.interactiveTheme?.update(els.editor, bits.palette);
     if (link.getAttribute('href') !== bits.themeCssHref) link.setAttribute('href', bits.themeCssHref);
     // RV-COMPAT(theme-custom): REMOVE BEFORE PUBLIC RELEASE.
     applyCustomThemeExtras(state?.legacyCustomTheme ? normalizeCustomTheme(state.legacyCustomTheme) : null);

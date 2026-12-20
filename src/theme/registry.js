@@ -46,6 +46,13 @@
   const aliases = new Map();
   const ID_RE = /^[a-z][a-z0-9-]*$/;
   const RESOURCE_TIMEOUT_MS = 8000;
+  const DEFAULT_PALETTE = Object.freeze({
+    background: '#ffffff', foreground: '#202124', accent: '#3157d5',
+    accentSecondary: '#6f7378', accentForeground: '#ffffff', muted: '#6f7378',
+    surface: '#f3f4f6', border: '#d1d5db', fontFamily: 'system-ui, sans-serif',
+    headingFontFamily: 'system-ui, sans-serif', colorScheme: 'light',
+    chartColors: Object.freeze(['#3157d5','#e4572e','#2a9d8f','#e9c46a','#7b2cbf','#4d908e','#f28482','#577590']),
+  });
   let defaultId = 'clean';
   let loadPromise = null;
 
@@ -104,6 +111,16 @@
       ? source.assets.map(item => String(item || '').trim()).filter(Boolean)
       : [];
 
+    const rawPalette = source.palette && typeof source.palette === 'object' ? source.palette : {};
+    const chartColors = Array.from({ length: 8 }, (_, index) => {
+      const value = rawPalette.chartColors?.[index];
+      return typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_PALETTE.chartColors[index];
+    });
+    const palette = Object.freeze(Object.fromEntries(Object.keys(DEFAULT_PALETTE).map(key => {
+      if (key === 'chartColors') return [key, Object.freeze(chartColors)];
+      const value = rawPalette[key];
+      return [key, typeof value === 'string' && value.trim() ? value.trim() : DEFAULT_PALETTE[key]];
+    })));
     return Object.freeze({
       id,
       name: String(source.name).trim(),
@@ -117,6 +134,7 @@
       assets: Object.freeze(assets),
       assetUrls: Object.freeze(assets.map(asset => absoluteUrl(asset, resourceBase || resolvedManifestUrl))),
       backgrounds: normalizeBackgroundHints(source.backgrounds),
+      palette,
     });
   }
 
@@ -177,6 +195,10 @@
     return Array.from(definitions.values());
   }
 
+  function resolvePalette(id) {
+    return get(resolveOrDefault(id))?.palette || DEFAULT_PALETTE;
+  }
+
   app.theme = app.theme || {};
   Object.assign(app.theme, {
     registerManifest,
@@ -188,6 +210,8 @@
     resolve,
     resolveOrDefault,
     list,
+    resolvePalette,
+    defaultPalette: DEFAULT_PALETTE,
     get defaultId() { return defaultId; },
   });
 })(window);

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme-aware interactive example</title>
+<style>
+  :root { font: 16px var(--rv-font-family, system-ui, sans-serif); color: var(--rv-foreground, #222); }
+  body { margin: 0; padding: 1rem; background: transparent; }
+  .panel { padding: 1rem; border: 1px solid var(--rv-border, #ccc); border-radius: .75rem; background: var(--rv-surface, #eee); }
+  button { border: 0; border-radius: .4rem; padding: .55rem .8rem; color: var(--rv-accent-foreground, white); background: var(--rv-accent, steelblue); cursor: pointer; }
+  svg { display: block; width: 100%; max-height: 110px; margin: .6rem 0; }
+  .bars { display: flex; height: 72px; align-items: end; gap: .4rem; }
+  .bars i { flex: 1; border-radius: .25rem .25rem 0 0; background: var(--bar); height: var(--height); }
+</style>
+</head>
+<body>
+<section class="panel">
+  <strong>Theme-aware controls and chart</strong>
+  <svg viewBox="0 0 520 100" role="img" aria-label="Accent colored rising line">
+    <path d="M10 82 L120 58 L230 65 L340 25 L510 12" fill="none" stroke="var(--rv-accent, steelblue)" stroke-width="6" stroke-linecap="round" />
+    <circle cx="340" cy="25" r="8" fill="var(--rv-foreground, #222)" />
+  </svg>
+  <div class="bars" aria-label="Categorical chart"></div>
+  <button id="increment">Value: 0</button>
+  <small id="status"></small>
+</section>
+<script>
+  let value = 0;
+  const theme = window.Revealation?.theme;
+  const bars = document.querySelector('.bars');
+  const button = document.querySelector('#increment');
+  function draw() {
+    const colors = theme?.chartColors || ['#3157d5','#e4572e','#2a9d8f','#e9c46a','#7b2cbf','#4d908e','#f28482','#577590'];
+    bars.replaceChildren(...colors.map((color, i) => {
+      const bar = document.createElement('i');
+      bar.style.setProperty('--bar', color);
+      bar.style.setProperty('--height', `${25 + ((i * 17 + value * 7) % 70)}%`);
+      return bar;
+    }));
+  }
+  button.addEventListener('click', () => { value++; button.textContent = `Value: ${value}`; draw(); });
+  window.addEventListener('revealation:themechange', () => draw());
+  document.querySelector('#status').textContent = theme ? `Theme API: ${theme.colorScheme} · ${theme.accent}` : 'Standalone fallback palette';
+  draw();
+</script>
+</body>
+</html>

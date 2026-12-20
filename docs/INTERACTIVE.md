@@ -26,6 +26,49 @@ The **ZIP** export is the reliable format for complex applications. It writes a 
 
 Standalone HTML export attempts to inline the interactive HTML, linked stylesheets, ordinary `script src` files and directly referenced image/video/audio assets. Complex bundler-style interactive apps that depend on relative ES-module imports, dynamic `import()`, runtime `fetch()` calls, workers or server endpoints may still need their original workspace directory or a dedicated bundle step.
 
+## Theme-aware interactive content
+
+Revealation provides a semantic palette to local interactive HTML documents. Newly inserted content is bootstrapped before its document scripts run. External website URLs are left untouched. Interactive documents should keep their own visual styling and use these variables where theme integration is useful:
+
+| CSS variable | Meaning |
+| --- | --- |
+| `--rv-background` | Theme canvas color |
+| `--rv-foreground` | Main text and foreground color |
+| `--rv-accent` | Primary action and emphasis color |
+| `--rv-accent-secondary` | Secondary accent |
+| `--rv-accent-foreground` | Text color suitable on the accent |
+| `--rv-muted` | Secondary text |
+| `--rv-surface` | Raised panel or control surface |
+| `--rv-border` | Divider and outline color |
+| `--rv-font-family` | Body font stack |
+| `--rv-heading-font-family` | Heading font stack |
+| `--rv-color-scheme` | `light` or `dark` |
+| `--rv-chart-1` … `--rv-chart-8` | Distinguishable categorical chart colors |
+
+Use CSS fallbacks so the same document remains usable outside Revealation:
+
+```css
+body { color: var(--rv-foreground, #222); font-family: var(--rv-font-family, sans-serif); background: transparent; }
+button { background: var(--rv-accent, steelblue); color: var(--rv-accent-foreground, white); }
+.panel { background: var(--rv-surface, #eee); border: 1px solid var(--rv-border, #ccc); }
+```
+
+The dependency-free JavaScript interface is `window.Revealation.theme`. It contains the same resolved values as the CSS properties, with camelCase keys: `background`, `foreground`, `accent`, `accentSecondary`, `accentForeground`, `muted`, `surface`, `border`, `fontFamily`, `headingFontFamily`, `colorScheme`, and `chartColors` (an eight item array). The namespace is additive, so an existing `window.Revealation` object is retained.
+
+When a presentation theme changes, Revealation sends a namespaced message to prepared local interactive frames. The frame updates its CSS properties and `window.Revealation.theme`, then dispatches `revealation:themechange` with the current theme as `event.detail`. Redraw only when a visualization needs it:
+
+```js
+window.addEventListener('revealation:themechange', event => {
+  updateChartColors(event.detail.chartColors);
+});
+```
+
+Theme definitions own the palette in their `theme.json` manifest under `palette`. Missing or invalid values use registry defaults, including for older and third-party manifests. Theme developers should provide all eleven semantic fields and eight chart colors; palette values should be CSS color values or font stacks. No presentation-level palette controls are added.
+
+Interactive frames retain their iframe boundary. The interface exposes no parent window or editor state. Existing explicit HTML/CSS/JavaScript remains in the document; the bootstrap only installs custom properties and the namespaced API. The iframe surface is transparent, so the slide background can show through unless the interactive document paints its own background. Browser sandbox/CSP policies and standalone export limits still apply. In particular, workers, module graphs, runtime fetches and server endpoints may require ZIP export served over HTTP.
+
+The self-contained [theme-aware example](../interactive/example/index.html) demonstrates HTML controls, SVG, a categorical chart, fallback colors and redraw after a theme change.
+
 ## Editor height and PDF readiness
 
 `height` is stored as a logical Reveal-pixel value in `data-height`/Markdown. The editor shows a scaled projection of that value; inspector edits must update the canonical `data-height` first so a subsequent editor reflow cannot restore the old height.

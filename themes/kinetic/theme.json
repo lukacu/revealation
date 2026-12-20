@@ -4,6 +4,7 @@
   "version": "1.0",
   "description": "A playful, energetic theme with rounded typography, bold accents, and colorful semantic blocks.",
   "css": "theme.css",
+  "palette": {"background":"#fff8f3","foreground":"#27213a","accent":"#6b4eff","accentSecondary":"#00a79d","accentForeground":"#ffffff","muted":"#736b86","surface":"#fff0e8","border":"#e8cfd0","fontFamily":"Trebuchet MS, Avenir Next, system-ui, sans-serif","headingFontFamily":"Trebuchet MS, Avenir Next, ui-rounded, system-ui, sans-serif","colorScheme":"light","chartColors":["#6b4eff","#ff5c7a","#00a79d","#ffc94a","#2878b5","#a544a3","#d87932","#4d8c4a"]},
   "preview": "preview.svg",
   "backgrounds": {
     "recommended": ["grid"]

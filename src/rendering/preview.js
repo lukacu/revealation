@@ -359,11 +359,13 @@
 
     var slides = document.querySelector('.slides');
     slides.innerHTML = payload.sections;
+    var interactiveTheme = window.Revealation?.content?.interactiveTheme;
+    var interactiveReady = interactiveTheme ? interactiveTheme.prepare(slides, payload.palette) : Promise.resolve();
     activateScripts(slides);
     // Start loading every interactive frame immediately for PDF output. Lazy
     // loading is desirable during authoring/Present, but print mode may never
     // scroll an off-screen page into the iframe loading threshold.
-    var printIframesReady = payload.printMode ? preparePrintIframes(slides) : Promise.resolve();
+    var printIframesReady = Promise.resolve(interactiveReady).then(function () { return payload.printMode ? preparePrintIframes(slides) : undefined; });
 
     var backgroundResources = Array.isArray(payload.backgroundResources) ? payload.backgroundResources : [];
     var backgroundStyles = backgroundResources.map(function (resource) { return resource.cssHref; }).filter(Boolean);
@@ -534,6 +536,10 @@
   }, true);
 
   window.addEventListener('message', function (ev) {
+    if (ev.source === window.parent && ev.data?.type === 'revealation:theme-update' && ev.data.palette) {
+      window.Revealation?.content?.interactiveTheme?.update(document.querySelector('.slides'), ev.data.palette);
+      return;
+    }
     if (!ev.data || ev.data.type !== 'close-speaker') return;
     try {
       if (speakerWindow && !speakerWindow.closed) speakerWindow.close();

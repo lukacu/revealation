@@ -37,6 +37,7 @@ for (const relative of [
   'src/layout/blocks.js',
   'src/serialization/deck.js',
   'src/content/interactive.js',
+  'src/content/interactive-theme.js',
   'src/content/html.js',
   'src/export/deck.js',
   'src/export/pdf.js',
@@ -102,6 +103,17 @@ assert(R.theme.resolve('black') === 'dark', 'legacy reveal theme alias');
 assert(R.theme.resolveOrDefault('not-installed') === 'clean', 'unknown theme safe fallback');
 assert(R.theme.get('clean').cssUrl.endsWith('/themes/clean/theme.css'), 'theme resources resolve relative to manifest');
 assert(R.theme.get('clean').backgrounds.recommended[0] === 'grid', 'theme background recommendations');
+assert(R.theme.resolvePalette('dark').colorScheme === 'dark', 'dark theme color scheme resolution');
+assert(R.theme.resolvePalette('dark').chartColors.length === 8, 'theme palette resolves eight chart colors');
+const legacyPalette = R.theme.register({ id: 'legacy', name: 'Legacy', version: '1', css: 'theme.css' }).palette;
+assert(legacyPalette.accent === R.theme.defaultPalette.accent && legacyPalette.chartColors.length === 8, 'older theme manifests receive palette defaults');
+const themedDoc = R.content.interactiveTheme.injectHtml('<!doctype html><html><head><title>demo</title><script>window.ready=true</script></head><body style="color:red">demo</body></html>', R.theme.resolvePalette('dark'), 'https://example.test/interactive/');
+assert(themedDoc.indexOf('data-revealation-theme') < themedDoc.indexOf('window.ready=true'), 'theme bootstrap precedes interactive scripts');
+assert(themedDoc.includes("'--rv-'+n[k]") && themedDoc.includes("'--rv-chart-'+(i+1)"), 'theme bootstrap exposes the CSS palette');
+assert(themedDoc.includes('color:red'), 'theme bootstrap preserves explicit interactive styles');
+const themeBootstrap = R.content.interactiveTheme.bootstrapScript(R.theme.resolvePalette('dark'));
+assert(themeBootstrap.includes("e.source!==window.parent") && themeBootstrap.includes("revealation.interactive.theme"), 'theme updates validate their namespace and source');
+assert(themeBootstrap.includes("keys.indexOf(k)<0") && themeBootstrap.includes("revealation:themechange"), 'theme updates restrict keys and dispatch an event');
 assert(R.background.get('grid').cssUrl.endsWith('/extensions/backgrounds/grid/background.css'), 'background resources resolve relative to manifest');
 
 // HTML/ZIP packaging is an export-domain service with an explicit rendering
@@ -112,7 +124,7 @@ R.background.register({
 }, 'http://example.test/__app__/extensions/backgrounds/motion-unit/extension.json');
 const deckExporter = R.exporters.deck.create({
   themeDefinition: () => R.theme.get('clean'),
-  themePayload: () => ({ themeCssHref: R.theme.get('clean').cssUrl, fontsHref: '', customCss: '' }),
+  themePayload: () => ({ themeCssHref: R.theme.get('clean').cssUrl, palette: R.theme.resolvePalette('clean'), fontsHref: '', customCss: '' }),
   backgrounds: project => (project.slides || [])
     .map(slide => R.background.get(slide.background?.id))
     .filter(Boolean),
@@ -122,9 +134,10 @@ const deckExporter = R.exporters.deck.create({
 });
 const linkedGrid = deckExporter.buildLinkedHtml({
   title: 'Grid export', author: 'Ada Lovelace', theme: 'clean', config: {},
-  slides: [{ content: '<h2>Grid</h2>', background: { id: 'grid' } }],
+  slides: [{ content: '<h2>Grid</h2><div class="sr-interactive" data-src="interactive/a/index.html"><iframe></iframe></div>', background: { id: 'grid' } }],
 });
 assert(linkedGrid.includes('themes/clean/theme.css'), 'deck exporter links resolved theme CSS');
+assert(linkedGrid.includes('__rvInteractivePrepared') && linkedGrid.includes('data-revealation-theme'), 'linked export prepares interactive frames with the resolved theme');
 assert(linkedGrid.includes('<meta name="author" content="Ada Lovelace">'), 'deck exporter omits author metadata');
 assert(linkedGrid.includes('extensions/backgrounds/grid/background.css'), 'deck exporter links used background CSS');
 assert(linkedGrid.includes('extensions/backgrounds/grid/grid.js'), 'dynamic grid background JS missing');

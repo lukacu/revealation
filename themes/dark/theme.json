@@ -4,6 +4,7 @@
   "version": "1.0",
   "description": "A restrained dark theme with high contrast and cool accents.",
   "css": "theme.css",
+  "palette": {"background":"#111318","foreground":"#f0f2f5","accent":"#7aa2ff","accentSecondary":"#a1a8b3","accentForeground":"#111318","muted":"#a1a8b3","surface":"#1b1e26","border":"#373c47","fontFamily":"Inter, ui-sans-serif, system-ui, sans-serif","headingFontFamily":"Inter, ui-sans-serif, system-ui, sans-serif","colorScheme":"dark","chartColors":["#7aa2ff","#ff8a65","#55d6be","#ffd166","#c792ea","#80cbc4","#f48fb1","#90caf9"]},
   "preview": "preview.svg",
   "backgrounds": {
     "recommended": ["grid"]

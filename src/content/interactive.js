@@ -94,7 +94,7 @@
     const spec = normalize(input);
     const safeSrc = escapeAttribute(spec.src);
     const loading = spec.preload ? 'eager' : 'lazy';
-    return `<div class="sr-interactive" data-src="${safeSrc}" data-height="${spec.height}" data-interactive="${spec.interactive ? '1' : '0'}" data-preload="${spec.preload ? '1' : '0'}" data-border="${spec.border ? '1' : '0'}" data-scrollbars="${spec.scrollbars ? '1' : '0'}" style="width: ${spec.width}%; height: ${spec.height}px;"><iframe src="${safeSrc}" title="Interactive content" loading="${loading}" scrolling="${spec.scrollbars ? 'yes' : 'no'}" allow="fullscreen"${spec.preload ? ' data-preload' : ''}></iframe></div>`;
+    return `<div class="sr-interactive" data-src="${safeSrc}" data-height="${spec.height}" data-interactive="${spec.interactive ? '1' : '0'}" data-preload="${spec.preload ? '1' : '0'}" data-border="${spec.border ? '1' : '0'}" data-scrollbars="${spec.scrollbars ? '1' : '0'}" style="width: ${spec.width}%; height: ${spec.height}px;"><iframe title="Interactive content" loading="${loading}" scrolling="${spec.scrollbars ? 'yes' : 'no'}" allow="fullscreen"${spec.preload ? ' data-preload' : ''}></iframe></div>`;
   }
 
   function toMarkdown(input) {

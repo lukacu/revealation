@@ -210,6 +210,8 @@
       if (!project) throw new Error('Missing project for linked HTML export.');
       const vendor = REVEAL_VENDOR_ROOT;
       const themeBits = themePayload(project) || {};
+      const palette = themeBits.palette || global.Revealation?.theme?.defaultPalette || {};
+      const themeBootstrap = global.Revealation?.content?.interactiveTheme?.bootstrapScript(palette) || '';
       const themeHref = packageResourcePath(themeBits.themeCssHref);
       const backgroundTags = backgroundResourceTags(project);
       const customHead =
@@ -240,13 +242,24 @@
 <div class="reveal"><div class="slides">
 ${renderSections(project.slides || [], project)}
 </div></div>
+<script>
+window.__rvInteractivePrepared = Promise.all(Array.from(document.querySelectorAll('.sr-interactive[data-src] iframe, .sr-demo[data-src] iframe')).map(async function(frame){
+  var wrapper=frame.parentElement, src=wrapper&&wrapper.getAttribute('data-src');
+  if(!src) return; if(/^(?:https?:|\\/\\/|data:|blob:)/i.test(src)){frame.src=src;return;}
+  try { var url=new URL(src,document.baseURI); if(url.origin!==location.origin)return; var response=await fetch(url.href); if(!response.ok)return; var html=await response.text();
+    var doc=new DOMParser().parseFromString(html,'text/html'); if(!doc.querySelector('base')){var base=doc.createElement('base');base.href=new URL('.',url).href;doc.head.prepend(base)}
+    var script=doc.createElement('script');script.setAttribute('data-revealation-theme','');script.textContent=${JSON.stringify(themeBootstrap)};doc.head.prepend(script);
+    frame.srcdoc='<!doctype html>'+doc.documentElement.outerHTML;frame.removeAttribute('src');
+  } catch(e) { frame.src=src; }
+}));
+</script>
 <script src="${vendor}/dist/reveal.js"><\/script>
 <script src="${vendor}/plugin/notes/notes.js"><\/script>
 <script src="${vendor}/plugin/highlight/highlight.js"><\/script>
 <script src="${vendor}/plugin/math/math.js"><\/script>
 ${backgroundTags.scripts}
 <script>
-  const revealReady = Reveal.initialize(${initOptions});${startCall}${backgroundCall}
+  const revealReady = window.__rvInteractivePrepared.then(function(){ return Reveal.initialize(${initOptions}); });${startCall}${backgroundCall}
   revealReady.then(function () {
     var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
     Promise.resolve(fontsReady).then(function () {
@@ -357,7 +370,7 @@ ${backgroundTags.scripts}
      * Inline the simple, directly referenced resources of an interactive HTML
      * document. This is intentionally not a JavaScript/module bundler.
      */
-    async function inlineInteractiveDocument(src, cache) {
+    async function inlineInteractiveDocument(src, cache, palette) {
       const origin = global.location?.origin || 'http://localhost';
       const absolute = new URL(src, origin + '/').href;
       const response = await global.fetch(absolute, { cache: 'no-store' });
@@ -408,10 +421,11 @@ ${backgroundTags.scripts}
         catch (_) {}
       }
 
-      return '<!doctype html>\n' + doc.documentElement.outerHTML;
+      const html = '<!doctype html>\n' + doc.documentElement.outerHTML;
+      return global.Revealation?.content?.interactiveTheme?.injectHtml(html, palette, new URL('.', absolute).href) || html;
     }
 
-    async function projectWithInlinedAssets(project) {
+    async function projectWithInlinedAssets(project, palette) {
       const clone = JSON.parse(JSON.stringify(project));
       clone.slides = (clone.slides || []).filter(slide => slide?.hidden !== true);
       const cache = new Map();
@@ -428,7 +442,7 @@ ${backgroundTags.scripts}
           const iframe = interactive.querySelector(':scope > iframe');
           if (!src || !iframe || !isLocalDeckUrl(src)) continue;
           try {
-            iframe.setAttribute('src', await textDataUrl(await inlineInteractiveDocument(src, cache)));
+            iframe.setAttribute('src', await textDataUrl(await inlineInteractiveDocument(src, cache, palette)));
             iframe.removeAttribute('data-src');
           } catch (error) {
             console.warn('Could not inline interactive content', src, error);
@@ -543,7 +557,7 @@ ${backgroundTags.scripts}
         standaloneBackgroundBundle(project),
       ]);
 
-      const inlined = await projectWithInlinedAssets(project);
+      const inlined = await projectWithInlinedAssets(project, themePayload(project)?.palette);
       let customFontsCss = '';
       if (themeBits.fontsHref) {
         try { customFontsCss = await standaloneCss(themeBits.fontsHref); }

@@ -4,6 +4,7 @@
   "version": "1.0",
   "description": "A restrained light theme for talks, teaching, and technical presentations.",
   "css": "theme.css",
+  "palette": {"background":"#f8f8f6","foreground":"#202124","accent":"#3157d5","accentSecondary":"#6f7378","accentForeground":"#ffffff","muted":"#6f7378","surface":"#ffffff","border":"#d9dce1","fontFamily":"Inter, ui-sans-serif, system-ui, sans-serif","headingFontFamily":"Inter, ui-sans-serif, system-ui, sans-serif","colorScheme":"light","chartColors":["#3157d5","#e4572e","#2a9d8f","#e9c46a","#7b2cbf","#4d908e","#f28482","#577590"]},
   "preview": "preview.svg",
   "backgrounds": {
     "recommended": ["grid"]
