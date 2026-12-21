@@ -30,6 +30,7 @@ for (const relative of [
   'src/background/registry.js',
   'src/core/slide-model.js',
   'src/core/history.js',
+  'src/core/document-mutations.js',
   'src/layout/registry.js',
   'src/layout/builtins.js',
   'src/serialization/directives.js',

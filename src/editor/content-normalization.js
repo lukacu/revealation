@@ -11,10 +11,10 @@
  * Responsibilities
  * ----------------
  * - request `<p>` as the browser's default paragraph separator;
- * - normalize attribute-free browser paragraph `<div>` wrappers before save;
+ * - normalize browser/editor `<div>` wrappers before save;
  * - sanitize rich HTML and normalize plain text at the paste boundary;
- * - unwrap attribute-free grouping `<div>` wrappers around real block nodes;
- * - leave structured Revealation nodes and authored attributed HTML untouched.
+ * - unwrap editor grouping `<div>` wrappers around real block nodes;
+ * - leave explicit raw HTML and structured Revealation nodes untouched.
  *
  * Does NOT
  * --------
@@ -25,10 +25,10 @@
  *
  * Canonicalization rule
  * ---------------------
- * Only attribute-free `<div>` elements directly inside a known rich-text host
- * are candidates. Inline-only wrappers become `<p>`; wrappers containing only
- * block children are unwrapped. A `<div>` carrying any attribute is preserved
- * verbatim so intentional/custom HTML remains lossless.
+ * Ordinary `<div>` wrappers inside editable slide content are editor structure,
+ * not Markdown content. Inline-only wrappers become `<p>`; wrappers containing
+ * block children are unwrapped. Explicit raw HTML and Revealation structural
+ * containers remain intact.
  *
  * Public API
  * ----------
@@ -60,7 +60,7 @@
     'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'CANVAS', 'DL', 'FIELDSET',
     'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5',
     'H6', 'HEADER', 'HR', 'IFRAME', 'MAIN', 'NAV', 'OL', 'P', 'PRE', 'SECTION',
-    'TABLE', 'UL', 'VIDEO', 'AUDIO',
+    'TABLE', 'UL', 'VIDEO', 'AUDIO', 'DIV',
   ]);
 
   // HTML pasted from office applications and browsers is usually much richer
@@ -327,6 +327,61 @@
     parent.replaceChild(fragment, div);
   }
 
+  function isProtectedDiv(node) {
+    if (!node || node.nodeName !== 'DIV') return false;
+    if (node.classList.contains('sr-html-block')) return true;
+    if (Array.from(node.classList).some(name =>
+      /^(?:sr-layout(?:$|-)|sr-layout-slot$|sr-layout-content$|sr-columns$|sr-col$|sr-align-(?:left|center|right)$|sr-center$|sr-interactive$|sr-demo$)/.test(name))) return true;
+    // Keep authored attributes intact. Chromium/editor-only decoration is
+    // safe to remove when canonicalizing its wrapper; custom data, classes,
+    // IDs, and presentation attributes indicate authored HTML instead.
+    const transientAttrs = new Set(['contenteditable', 'spellcheck', 'style', 'data-mce-style']);
+    return Array.from(node.attributes).some(attr =>
+      !transientAttrs.has(attr.name.toLowerCase()) && !/^data-(?:mce|gramm)(?:-|$)/i.test(attr.name));
+  }
+
+  function normalizeDiv(div) {
+    if (!div.parentNode || isProtectedDiv(div)) return false;
+    const kind = directContentKind(div);
+    if (kind === 'inline') {
+      replaceWithParagraph(div);
+      return true;
+    }
+    if (kind === 'blocks') {
+      unwrap(div);
+      return true;
+    }
+    if (kind === 'mixed') {
+      const parent = div.parentNode;
+      const fragment = div.ownerDocument.createDocumentFragment();
+      let paragraph = null;
+      const flush = () => {
+        if (!paragraph) return;
+        if (paragraph.childNodes.length) fragment.appendChild(paragraph);
+        paragraph = null;
+      };
+      while (div.firstChild) {
+        const child = div.firstChild;
+        if (child.nodeType === Node.ELEMENT_NODE && (BLOCK_TAGS.has(child.nodeName) || child.classList?.contains('sr-layout'))) {
+          flush();
+          fragment.appendChild(child);
+        } else {
+          if (child.nodeType === Node.TEXT_NODE && !String(child.nodeValue || '').trim() && !paragraph) {
+            fragment.appendChild(child);
+            continue;
+          }
+          paragraph ||= div.ownerDocument.createElement('p');
+          paragraph.appendChild(child);
+        }
+      }
+      flush();
+      parent.replaceChild(fragment, div);
+      return true;
+    }
+    div.remove();
+    return true;
+  }
+
   function normalizeBrowserFontArtifacts(root) {
     if (!root) return;
     const styleBearingBlocks = new Set([
@@ -354,24 +409,16 @@
 
   function normalizeHost(host) {
     if (!host) return;
-    // Multiple passes handle nested browser wrappers such as
-    // <div><div>line</div><div>line</div></div> without touching attributed
-    // custom containers.
-    for (let pass = 0; pass < 12; pass += 1) {
-      let changed = false;
-      for (const child of Array.from(host.children || [])) {
-        if (child.nodeName !== 'DIV' || child.attributes.length !== 0) continue;
-        const kind = directContentKind(child);
-        if (kind === 'inline') {
-          replaceWithParagraph(child);
-          changed = true;
-        } else if (kind === 'blocks') {
-          unwrap(child);
-          changed = true;
-        }
+    // Work bottom-up so nested browser DIVs are repaired before their parent
+    // is classified. Explicit raw HTML and Revealation structure stay intact.
+    const visit = node => {
+      for (const child of Array.from(node.children || [])) {
+        if (isProtectedDiv(child)) continue;
+        visit(child);
+        if (child.nodeName === 'DIV') normalizeDiv(child);
       }
-      if (!changed) break;
-    }
+    };
+    visit(host);
   }
 
   function normalizeForSerialization(root, options = {}) {

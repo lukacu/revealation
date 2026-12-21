@@ -63,7 +63,8 @@
     if (!root) return;
     const frames = Array.from(root.querySelectorAll('.sr-interactive iframe, .sr-demo iframe'));
     await Promise.all(frames.map(async frame => {
-      const src = frame.getAttribute('src') || frame.getAttribute('data-src') || '';
+      const wrapper = frame.closest('.sr-interactive, .sr-demo');
+      const src = frame.getAttribute('src') || frame.getAttribute('data-src') || wrapper?.getAttribute('data-src') || '';
       if (!src) return;
       if (/^(?:https?:|\/\/|data:|blob:|javascript:)/i.test(src)) { frame.src = src; return; }
       let absolute;

@@ -15,6 +15,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = 9537 + (process.pid % 200);
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'revealation-editor-chrome-'));
 const CHROMIUM_STARTUP_TIMEOUT_MS = Number(process.env.REVEALATION_CHROMIUM_STARTUP_TIMEOUT_MS) || 90000;
+const CHROMIUM_BIN = process.env.REVEALATION_CHROMIUM_BIN || 'chromium';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const assert = (condition, message) => { if (!condition) throw new Error(message); };
 
@@ -50,7 +51,7 @@ async function waitForTarget(chrome, getStderr) {
 }
 
 async function main() {
-  const chrome = spawn('chromium', [
+  const chrome = spawn(CHROMIUM_BIN, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
     `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, 'about:blank',

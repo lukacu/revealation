@@ -47,6 +47,7 @@
   const APP_INFO = window.Revealation?.info || { name: 'Revealation' };
   const slideModel = window.Revealation?.core?.slideModel;
   const createHistory = window.Revealation?.core?.createHistory;
+  const createDocumentMutations = window.Revealation?.core?.createDocumentMutations;
   const serverWorkspaceStorage = window.Revealation?.storage?.workspace;
   const directoryWorkspaceStorage = window.Revealation?.storage?.directory;
   const browserBackup = window.Revealation?.storage?.backup;
@@ -2246,6 +2247,26 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     onChange: ({ canUndo, canRedo }) => {
       els.undoBtn.disabled = !canUndo;
       els.redoBtn.disabled = !canRedo;
+    },
+  });
+
+  // Whole-deck replacements (notably Markdown apply) pass through one
+  // failure-atomic model boundary. The editor DOM remains a projection and is
+  // rebuilt only after the validated draft is committed.
+  const slideMutations = createDocumentMutations({
+    getDocument: () => state.slides,
+    validate: slides => Array.isArray(slides) && slides.length > 0
+      && slides.every(slide => slide && typeof slide.id === 'string'),
+    normalize: slides => {
+      slides.forEach(migrateSlide);
+      return slides;
+    },
+    recordHistory,
+    commit: slides => {
+      state.slides = slides;
+      if (!slides.some(slide => slide.id === state.currentId)) state.currentId = slides[0].id;
+      renderAll();
+      scheduleSave();
     },
   });
 
@@ -4520,20 +4541,21 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
       setMarkdownStatus('Nothing to apply — the markdown is empty.', false);
       return false;
     }
-    recordHistory();
     // Reuse the existing slide ids position by position so the sidebar
     // selection, and anything else keyed on id, survives an edit that only
     // changed wording.
     const oldIds = state.slides.map(s => s.id);
     slides.forEach((s, i) => { if (oldIds[i]) s.id = oldIds[i]; });
     const before = state.slides.length;
-    state.slides = slides;
-    if (!slides.some(s => s.id === state.currentId)) state.currentId = slides[0].id;
-    renderAll();
-    scheduleSave();
-    const delta = slides.length - before;
+    try {
+      slideMutations.replace('apply-markdown', slides);
+    } catch (err) {
+      setMarkdownStatus('Could not apply: ' + (err && err.message || err), false);
+      return false;
+    }
+    const delta = state.slides.length - before;
     setMarkdownStatus(
-      `Applied — ${slides.length} slide${slides.length === 1 ? '' : 's'}`
+      `Applied — ${state.slides.length} slide${state.slides.length === 1 ? '' : 's'}`
       + (delta ? ` (${delta > 0 ? '+' : ''}${delta})` : ''));
     // Regenerate so the buffer reflects exactly what the deck now holds.
     const text = deckToMarkdownText({ capture: false });
@@ -6481,6 +6503,36 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
     return interactiveContent.fromCanonicalElement(node, srHasOnlyAttrs);
   }
 
+  function normalizeInteractiveDom(root) {
+    if (!root) return;
+    const nodes = [];
+    if (root.matches?.('.sr-interactive, .sr-demo')) nodes.push(root);
+    root.querySelectorAll?.('.sr-interactive, .sr-demo').forEach(node => nodes.push(node));
+    nodes.forEach(node => {
+      if (node.closest('.sr-html-block')) return;
+      // WYSIWYG edits around an interface-inserted interactive can leave
+      // browser DOM decorations or stray editable children inside its wrapper.
+      // The settings on the recognized wrapper are authoritative, so rebuild
+      // the canonical DOM on this detached serialization copy before strict
+      // validation. Never replace the live iframe while the user is editing.
+      const frame = node.querySelector('iframe');
+      const spec = interactiveContent.fromElement(node) || interactiveContent.normalize({
+        src: node.dataset.src || frame?.getAttribute('src') || '',
+        width: parseFloat(node.style.width) || 100,
+        height: Number(node.dataset.height) || parseFloat(node.style.height) || 480,
+        interactive: node.dataset.interactive !== '0',
+        preload: node.dataset.preload === '1',
+        border: node.dataset.border === '1',
+        scrollbars: node.dataset.scrollbars === '1',
+      });
+      if (!spec?.src) return;
+      const template = document.createElement('template');
+      template.innerHTML = interactiveContent.toHtml(spec);
+      const canonical = template.content.firstElementChild;
+      if (canonical) node.replaceWith(canonical);
+    });
+  }
+
   function srHtmlSpec(node) {
     return htmlContent?.fromCanonicalElement(node);
   }
@@ -6868,9 +6920,14 @@ html.reveal-print .reveal pre.sr-code{width:100%!important;max-width:100%!import
   function htmlToMarkdown(html, td) {
     const holder = document.createElement('div');
     holder.innerHTML = html || '';
+    normalizeInteractiveDom(holder);
     // Also canonicalize old/browser-generated editable wrappers here so
     // non-current slides and imported decks receive the same safe round-trip.
-    contentNormalization?.normalizeForSerialization(holder, { includeRoot: false });
+    // This holder is the slide-body boundary, not arbitrary nested source.
+    // Normalize browser/legacy DIV wrappers at the top level too; otherwise a
+    // slide that is not currently mounted can block every save even though its
+    // content is structurally equivalent to Markdown.
+    contentNormalization?.normalizeForSerialization(holder);
     normalizeMarkdownCodeClasses(holder);
     assertSingleLayoutDom(holder);
     assertMarkdownConvertible(holder);

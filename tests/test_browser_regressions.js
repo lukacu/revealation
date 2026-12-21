@@ -16,6 +16,7 @@ const ROOT = path.resolve(__dirname, '..');
 const PORT = 9337 + (process.pid % 200);
 const PROFILE = fs.mkdtempSync(path.join(os.tmpdir(), 'revealation-chrome-'));
 const CHROMIUM_STARTUP_TIMEOUT_MS = Number(process.env.REVEALATION_CHROMIUM_STARTUP_TIMEOUT_MS) || 90000;
+const CHROMIUM_BIN = process.env.REVEALATION_CHROMIUM_BIN || 'chromium';
 
 function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
 function assert(condition, message) { if (!condition) throw new Error(message); }
@@ -53,7 +54,7 @@ async function waitForTarget(chrome, getStderr) {
 }
 
 async function main() {
-  const chrome = spawn('chromium', [
+  const chrome = spawn(CHROMIUM_BIN, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage',
     '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
     `--remote-debugging-port=${PORT}`, `--user-data-dir=${PROFILE}`, 'about:blank',
@@ -115,6 +116,7 @@ async function main() {
       'src/background/runtime.js',
       'src/core/slide-model.js',
       'src/core/history.js',
+      'src/core/document-mutations.js',
       'src/content/interactive.js',
       'src/content/interactive-theme.js',
       'src/layout/registry.js',
@@ -161,17 +163,43 @@ async function main() {
       frame.srcdoc = Revealation.content.interactiveTheme.injectHtml('<!doctype html><html><head><style>body{color:var(--rv-foreground);background:transparent}</style></head><body style="--custom-preserved: yes"><button id="counter">0</button><script>window.count=0;document.querySelector("button").onclick=function(){window.count++;this.textContent=window.count};window.changes=0;window.addEventListener("revealation:themechange",function(){window.changes++})</script></body></html>', palette);
       document.body.appendChild(frame);
       await new Promise(resolve => frame.addEventListener('load', resolve, {once:true}));
+      const lightValue = frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground');
       frame.contentDocument.querySelector('#counter').click();
       const before = frame.contentWindow.count;
-      frame.contentWindow.postMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:{...Revealation.theme.resolvePalette('dark'),extra:'nope'}}, '*');
-      await new Promise(resolve => setTimeout(resolve, 20));
+      const receiveThemeMessage = message => new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          frame.contentWindow.removeEventListener('message', onMessage);
+          reject(new Error('interactive iframe did not receive a theme message'));
+        }, 1000);
+        const onMessage = event => {
+          if (event.data?.protocol !== 'revealation.interactive.theme' || event.data?.type !== 'theme-update') return;
+          clearTimeout(timer);
+          frame.contentWindow.removeEventListener('message', onMessage);
+          resolve();
+        };
+        frame.contentWindow.addEventListener('message', onMessage);
+        frame.contentWindow.postMessage(message, '*');
+      });
+      await receiveThemeMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:{...Revealation.theme.resolvePalette('dark'),extra:'nope'}});
       const malformedRejected = frame.contentWindow.Revealation.theme.colorScheme === 'light';
-      frame.contentWindow.postMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:Revealation.theme.resolvePalette('dark')}, '*');
-      await new Promise(resolve => setTimeout(resolve, 20));
+      const themeChanged = new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('interactive iframe did not dispatch its theme-change event')), 1000);
+        frame.contentWindow.addEventListener('revealation:themechange', () => {
+          clearTimeout(timer);
+          resolve();
+        }, {once:true});
+      });
+      await receiveThemeMessage({protocol:'revealation.interactive.theme',type:'theme-update',theme:Revealation.theme.resolvePalette('dark')});
+      await themeChanged;
+      const darkValue = frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground');
       const result = {
-        lightBefore: frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground') === palette.foreground,
+        lightBefore: lightValue === palette.foreground,
         malformedRejected,
-        darkAfter: frame.contentDocument.documentElement.style.getPropertyValue('--rv-foreground') === Revealation.theme.resolvePalette('dark').foreground,
+        darkAfter: darkValue === Revealation.theme.resolvePalette('dark').foreground,
+        lightValue,
+        darkValue,
+        expectedLight: palette.foreground,
+        expectedDark: Revealation.theme.resolvePalette('dark').foreground,
         apiMatches: frame.contentWindow.Revealation.theme.foreground === Revealation.theme.resolvePalette('dark').foreground,
         statePreserved: frame.contentWindow.count === before && before === 1,
         eventDispatched: frame.contentWindow.changes === 1,
@@ -181,10 +209,19 @@ async function main() {
       frame.remove();
       return result;
     })()`);
-    assert(interactiveThemeProbe.lightBefore && interactiveThemeProbe.darkAfter, 'interactive iframe did not receive light/dark palette CSS values');
+    assert(interactiveThemeProbe.lightBefore && interactiveThemeProbe.darkAfter,
+      `interactive iframe palette CSS mismatch: ${JSON.stringify(interactiveThemeProbe)}`);
     assert(interactiveThemeProbe.apiMatches && interactiveThemeProbe.chartCount === 8, 'interactive iframe JavaScript palette differs from CSS palette');
     assert(interactiveThemeProbe.malformedRejected && interactiveThemeProbe.statePreserved && interactiveThemeProbe.eventDispatched, 'interactive theme updates failed validation or discarded runtime state');
     assert(interactiveThemeProbe.customStylePreserved, 'interactive theme bootstrap removed explicit content styles');
+
+    const preparedWrapperSource = await evaluate(`(async () => {
+      const parent = document.createElement('div');
+      parent.innerHTML = Revealation.content.interactive.toHtml({src:'https://example.test/widget.html'});
+      await Revealation.content.interactiveTheme.prepare(parent, Revealation.theme.resolvePalette('clean'));
+      return { wrapperSrc:parent.firstElementChild.getAttribute('data-src'), iframeSrc:parent.querySelector('iframe').getAttribute('src') };
+    })()`);
+    assert(preparedWrapperSource.wrapperSrc === 'https://example.test/widget.html' && preparedWrapperSource.iframeSrc === 'https://example.test/widget.html', 'interactive preparer must resolve the wrapper data-src and preserve external iframe loading');
 
     // Dynamic backgrounds are presentation-only. The generic runtime mounts
     // each host once, runs only the active slide, and cleans removed hosts.
@@ -471,6 +508,58 @@ async function main() {
       assert(!result.error, `${result.name} paragraph split/delete failed to serialize: ${result.error} HTML=${result.html} STORED=${result.stored}`);
       assert(!/style="[^"]*font-size/i.test(result.stored), `${result.name} persisted a browser font-size artifact: ${result.stored}`);
     });
+
+    // Older and not-current slides can retain a DIV at the slide-body root.
+    // Every save serializes the whole deck, so normalize that browser/editor
+    // wrapper even when its slide is not mounted.
+    const rootDivRoundTrip = await evaluate(`(() => {
+      const project = {
+        id:'root-div-round-trip', title:'Root DIV', name:'Root DIV', theme:'clean', currentId:'active', config:{},
+        slides:[
+          {id:'active', content:'<h2>Current slide</h2>', notes:'', layout:'single', blocks:null},
+          {id:'inactive', content:'<div contenteditable="true">Existing <strong>formatted</strong> content</div>', notes:'', layout:'single', blocks:null},
+        ],
+      };
+      try {
+        const markdown = __revealationRegression.projectToMarkdown(project);
+        const reparsed = __revealationRegression.parseMarkdownDeck(markdown);
+        const repeated = __revealationRegression.projectToMarkdown({ ...project, slides:reparsed });
+        return { error:'', markdown, repeated, content:reparsed[1]?.content || '' };
+      } catch (error) { return { error:error.message || String(error) }; }
+    })()`);
+    assert(!rootDivRoundTrip.error, `an inactive slide DIV blocked deck serialization: ${rootDivRoundTrip.error}`);
+    assert(rootDivRoundTrip.content.includes('<strong>formatted</strong>'),
+      `normalizing an inactive slide DIV lost inline semantics: ${rootDivRoundTrip.content}`);
+    assert(rootDivRoundTrip.markdown === rootDivRoundTrip.repeated,
+      `inactive slide DIV serialization was not stable:\n${rootDivRoundTrip.markdown}\n---\n${rootDivRoundTrip.repeated}`);
+
+    const deleteImageRoundTrip = await evaluate(`(() => {
+      const slides = [{ id:'delete-image', content:'<div contenteditable="true"><p>Keep this sentence. <img src="/image.png" alt="chart"></p></div>', notes:'', layout:'single', blocks:null }];
+      const project = { id:'delete-image-project', title:'Delete image', name:'Delete image', theme:'clean', slides, currentId:slides[0].id, config:{} };
+      try {
+        __revealationRegression.setTestState(project);
+        __revealationRegression.renderEditor();
+        const editor = document.querySelector('#slide-editor');
+        editor.querySelector('img')?.remove();
+        __revealationRegression.onEditorInput({ target:editor });
+        const markdown = __revealationRegression.projectToMarkdown(project);
+        return { error:'', markdown, html:editor.innerHTML, stored:slides[0].content };
+      } catch (error) { return { error:error.message || String(error) }; }
+    })()`);
+    assert(!deleteImageRoundTrip.error, `deleting an image exposed an unconvertible wrapper: ${deleteImageRoundTrip.error}`);
+    assert(!deleteImageRoundTrip.markdown.includes('::: html') && deleteImageRoundTrip.markdown.includes('Keep this sentence.'),
+      `deleting an image persisted a wrapper as raw HTML or lost adjacent text: ${JSON.stringify(deleteImageRoundTrip)}`);
+
+    const mixedDivNormalization = await evaluate(`(() => {
+      const root = document.createElement('div');
+      root.className = 'slide-editor';
+      root.innerHTML = '<div contenteditable="true">Before <strong>formatted</strong><p>Middle paragraph</p>After</div>';
+      Revealation.editor.contentNormalization.normalizeForSerialization(root);
+      return root.innerHTML;
+    })()`);
+    assert(!/<div\b/i.test(mixedDivNormalization) && mixedDivNormalization.includes('Before <strong>formatted</strong>')
+      && mixedDivNormalization.includes('<p>Middle paragraph</p>') && mixedDivNormalization.includes('After'),
+      `mixed browser DIV wrapper was not converted to editable paragraph content: ${mixedDivNormalization}`);
 
     const intentionalSpanNormalization = await evaluate(`(() => {
       const root = document.createElement('div');
@@ -1098,9 +1187,8 @@ async function main() {
     assert(freeformCrop.markdown.includes('{width=61% crop=0% 12.5% 7.25% 3%}'), 'crop offsets were not preserved');
     assert(freeformCrop.content.includes('data-crop="0% 12.5% 7.25% 3%"'), 'crop offsets were not materialized');
 
-    // Regression: the iframe owned by a canonical interactive block must not
-    // be validated as standalone raw HTML. This reproduces interface-inserted
-    // interactive content failing with "Cannot convert <iframe>".
+    // Regression: normalization must preserve the interface-inserted
+    // interactive wrapper so its iframe is serialized as one directive.
     const interactiveRoundTrip = await evaluate(`(() => {
       const slide = {
         id:'interactive-slide', content:Revealation.content.interactive.toHtml({
@@ -1115,6 +1203,61 @@ async function main() {
       return { markdown, error };
     })()`);
     assert(!interactiveRoundTrip.error, `canonical interactive iframe was rejected: ${interactiveRoundTrip.error}`);
+    assert(interactiveRoundTrip.markdown.includes('::: interactive'),
+      `interface-inserted interactive content did not serialize as a directive: ${interactiveRoundTrip.markdown}`);
+
+    const multipleInteractiveRoundTrip = await evaluate(`(() => {
+      const clean = Revealation.content.interactive.toHtml({src:'interactive/example/one.html'});
+      const edited = Revealation.content.interactive.toHtml({src:'interactive/example/two.html'})
+        .replace('class="sr-interactive"', 'class="sr-interactive" data-editor-marker="transient"')
+        .replace('</div>', '<p><br></p></div>');
+      try {
+        const markdown = __revealationRegression.projectToMarkdown({
+          slides:[{id:'multiple-interactives',content:clean + edited,notes:'',layout:'single',blocks:null}],
+          title:'Multiple interactives',
+        });
+        return { error:'', markdown };
+      } catch (error) { return { error:error.message || String(error), markdown:'' }; }
+    })()`);
+    assert(!multipleInteractiveRoundTrip.error,
+      `a WYSIWYG decoration on one interactive blocked serialization of the deck: ${multipleInteractiveRoundTrip.error}`);
+    assert((multipleInteractiveRoundTrip.markdown.match(/::: interactive/g) || []).length === 2
+      && multipleInteractiveRoundTrip.markdown.includes('interactive/example/one.html')
+      && multipleInteractiveRoundTrip.markdown.includes('interactive/example/two.html'),
+      `multiple interactive blocks were not preserved through serialization: ${multipleInteractiveRoundTrip.markdown}`);
+
+    // Editing a later layout slide saves the whole deck. The earlier
+    // interactive block must remain a canonical unit through that save.
+    const interactiveLayoutAfterEdit = await evaluate(`(() => {
+      const source = [
+        '--- layout=header-body', '',
+        '::: block', '# Example heading', ':::', '',
+        '::: block', '::: interactive', 'src: interactive/example/index.html',
+        'width: 100%', 'height: 480', 'interactive: true', 'preload: false',
+        'border: false', 'scrollbars: false', ':::', ':::', '',
+        '--- layout=header-body', '',
+        '::: block', '# Another heading', ':::', '',
+        '::: block', '1. First item', '2. Second item', ':::',
+      ].join('\\n');
+      let error = '', markdown = '', editedHtml = '';
+      try {
+        const slides = __revealationRegression.parseMarkdownDeck(source);
+        const project = { id:'interactive-layout-after-edit', title:'Regression', name:'Regression', theme:'clean', slides, currentId:slides[1].id, config:{} };
+        __revealationRegression.setTestState(project);
+        __revealationRegression.renderEditor();
+        const body = document.querySelector('#slide-editor [data-slot="body"] .sr-layout-content');
+        body.insertAdjacentHTML('beforeend', '<p>Edited after the interactive.</p>');
+        editedHtml = body.innerHTML;
+        __revealationRegression.onEditorInput({ target:body });
+        markdown = __revealationRegression.projectToMarkdown(project);
+      } catch (e) { error = e.message || String(e); }
+      return { error, markdown, editedHtml };
+    })()`);
+    assert(!interactiveLayoutAfterEdit.error,
+      `editing after an interactive block caused deck serialization to fail: ${interactiveLayoutAfterEdit.error}`);
+    assert(interactiveLayoutAfterEdit.markdown.includes('::: interactive')
+      && interactiveLayoutAfterEdit.markdown.includes('Edited after the interactive.'),
+      `editing after an interactive block lost content or its directive: ${interactiveLayoutAfterEdit.markdown}`);
 
     const recoveryMarkdown = await evaluate(`(() => __revealationRegression.projectToMarkdownRecovery({
       slides: [{

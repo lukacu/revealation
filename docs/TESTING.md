@@ -93,6 +93,20 @@ When extracting code from `core/application.js`, add a focused test or smoke ass
 The deck exporter is tested first as `Revealation.exporters.deck` with a small fake rendering adapter, then again through the real application adapter in Chromium. Keep both layers when changing HTML/ZIP packaging.
 ## Chromium regression checks
 
+Both Node runners use `chromium` from `PATH` by default. Set
+`REVEALATION_CHROMIUM_BIN` to select a specific browser executable. In a
+managed shell where `/sys/fs/cgroup` is read-only, the Snap launcher can fail
+with `cannot track application process` before Chromium reaches DevTools. Run
+the tests from a normal desktop terminal where Snap can manage its app cgroup,
+or use an installed non-Snap Chromium/Chrome binary:
+
+```bash
+REVEALATION_CHROMIUM_BIN=/usr/bin/google-chrome ./tests/check.sh
+```
+
+Do not invoke the Chrome executable under `/snap/chromium/...` directly; it
+depends on the Snap runtime environment and libraries.
+
 On systems with `chromium`, `./tests/check.sh` additionally
 runs two real-browser suites. For fast WYSIWYG/layout debugging, run only:
 

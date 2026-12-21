@@ -342,7 +342,7 @@ Raw HTML is allowed only through an explicit block:
 
 The block is protected in WYSIWYG mode. Revealation stores its exact source separately and writes it back as `::: html`. Raw tags written directly into ordinary Markdown are validation errors.
 
-Likewise, if WYSIWYG content contains DOM that has no canonical Markdown representation (for example an unexpected styled heading or unknown `<div>`), conversion stops with an error instead of emitting raw HTML.
+Ordinary `<div>` wrappers in editable slide content are normalized into Markdown paragraphs or unwrapped around block content before serialization. This includes browser-generated wrappers left behind by editing adjacent content such as an image. Explicit `::: html` blocks remain protected. Other unsupported or malformed structures produce a conversion diagnostic rather than being discarded.
 
 If conversion cannot open Markdown mode, open **Help → Recover Markdown**. Revealation opens a lossy recovery document: valid slides keep their normal Markdown, while failing slides are reduced to safe plain text with a warning comment. Review the recovered slide before applying it.
 

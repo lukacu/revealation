@@ -38,7 +38,7 @@
   'use strict';
 
   const app = global.Revealation || {};
-  app.version = '0.1.0-beta.1';
+  app.version = '0.1.0-beta.2';
 
   // App resources live under a reserved `__app__/` namespace so ordinary
   // relative URLs remain available to the active presentation workspace.

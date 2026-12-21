@@ -62,6 +62,22 @@ The Chromium runners allow 90 seconds for the DevTools endpoint to appear on
 slow CI workers. Override that budget with
 `REVEALATION_CHROMIUM_STARTUP_TIMEOUT_MS` when needed.
 
+Both runners use `chromium` from `PATH` by default. To select a specific
+executable (for example a system package or a browser installed by a test
+runner), set `REVEALATION_CHROMIUM_BIN` to its path. This is also useful when
+the default command is a Snap launcher but the current shell cannot access
+Snap's cgroup integration. In that case run the tests from a normal desktop
+terminal where Snap can launch apps, or point the variable at a non-Snap
+Chromium/Chrome binary. Running the Chrome binary directly from inside the
+mounted Snap is not a workaround: it needs the libraries and environment set
+up by Snap.
+
+Example:
+
+```bash
+REVEALATION_CHROMIUM_BIN=/usr/bin/google-chrome ./tests/check.sh
+```
+
 
 ## Alignment/UI regressions
 

@@ -150,6 +150,14 @@ Internal Revealation copy/paste has a canonical clipboard flavor so structured c
 
 Layout slots are semantic editing hosts. Their stable ids are used when changing layouts; unmatched source fields flow into the target layout's single master slot rather than being dropped. One slot may be declared `titleSource: true`, which is the only field used to derive the sidebar label. The layout id is shown by selection state in the Layout picker rather than as an overlay on the slide. See `docs/LAYOUTS.md`.
 
+The target ownership, command scopes, and conversion invariants are defined
+in [`EDITING_CONTRACT.md`](EDITING_CONTRACT.md). The current lifecycle audit
+and staged refactor proposal are in
+[`EDITING_ARCHITECTURE_ASSESSMENT.md`](EDITING_ARCHITECTURE_ASSESSMENT.md).
+`src/core/document-mutations.js` provides the failure-atomic transaction
+primitive used for complete slide-model replacements. Editor-local operations
+are still being migrated to that boundary; see the assessment for the gaps.
+
 Editor geometry is a projection of the same logical Reveal canvas used by Present/export. Theme length tokens such as `--rv-slide-padding` and `--rv-size-body` are resolved to concrete scaled pixels by `updateStageScale()`; do not express this as `calc(<length> * <scale>)`, which is not portable CSS. Vertical centering preserves the theme padding baseline and adds only Reveal's centering offset. PDF print mode explicitly restores theme slide padding because reveal.js's built-in print stylesheet resets section padding with `!important`.
 
 `slide.hidden` is authoring metadata. Core keeps hidden slides in state/history/storage and only projects a filtered presentation slide sequence at the Present/export boundary. That projection preserves original slide/subslide stack boundaries; if a hidden horizontal parent has visible subslides, the first remaining subslide becomes the visible stack root rather than attaching to the previous stack.
